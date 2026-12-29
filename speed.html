@@ -183,8 +183,11 @@ function update(dt){
    objects.push({type:'apple',x:next+speed*.67,h:106})
    appleAt+=6+3*Math.floor(Math.random()*3)
  }
- // Start farther right so the faster weed crosses before the cactus jump.
- if(count%3==1)objects.push({type:'weed',x:(next-109*stretch)*windFactor,base:103+Math.random()*10,phase:count})
+ // Stagger each pair so the rider must wait for the second weed to pass.
+ if(count%3==1){
+   objects.push({type:'weed',x:(next-149*stretch)*windFactor,base:99+Math.random()*10,phase:count+Math.PI})
+   objects.push({type:'weed',x:(next-109*stretch)*windFactor,base:103+Math.random()*10,phase:count})
+ }
  objects.push({type:'cactus',x:next,h});count++;next+=(270+Math.random()*45)*stretch
  }
  for(let o of objects){
