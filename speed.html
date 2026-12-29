@@ -134,7 +134,13 @@ function apple(x,y){
  '..xxx.xxx..'
  ],x-11,y-12,2)
 }
-function weed(x,y,t){for(let i=0;i<11;i++){let a=i*2.4+t*4;for(let j=0;j<13;j++){let u=x+j*Math.cos(a+j*.09),v=y+j*Math.sin(a+j*.09);r(u,v,2,2,ink);r(u,v,1,1,j%3?gold:orange)}}}
+const windFactor=1.65
+function weed(x,y,t){
+ for(let i=0;i<3;i++){
+   let gust=(t*36+i*11)%29
+   r(x+15+gust,y+i*8-8,3+gust*.4,1,'#fff0b999')
+ }
+ for(let i=0;i<11;i++){let a=i*2.4-t*7;for(let j=0;j<13;j++){let u=x+j*Math.cos(a+j*.09),v=y+j*Math.sin(a+j*.09);r(u,v,2,2,ink);r(u,v,1,1,j%3?gold:orange)}}}
 const startSpeed=103,maxSpeed=211.25
 let speed,appleAt,slowNotice
 let state,dist,power,z,vy,air,score,objects,piles,particles,next,count,reason,deadAt,time=0,best=0,sound=true,ac
@@ -177,11 +183,17 @@ function update(dt){
    objects.push({type:'apple',x:next+speed*.67,h:106})
    appleAt+=6+3*Math.floor(Math.random()*3)
  }
- if(count%3==1)objects.push({type:'weed',x:next-109*stretch,h:96+Math.random()*16})
+ // Start farther right so the faster weed crosses before the cactus jump.
+ if(count%3==1)objects.push({type:'weed',x:(next-109*stretch)*windFactor,base:103+Math.random()*10,phase:count})
  objects.push({type:'cactus',x:next,h});count++;next+=(270+Math.random()*45)*stretch
  }
  for(let o of objects){
- o.x-=dx;let x=o.x,h=o.h
+ if(o.type==='weed'){
+   o.x-=dx*windFactor
+   o.phase+=dt*4
+   o.h=o.base+7*Math.sin(o.phase)+3*Math.sin(o.phase*2.3)
+ }else o.x-=dx
+ let x=o.x,h=o.h
  if(o.type=='food'){if(Math.abs(x)<26&&h>z-10&&h<z+46){o.gone=true;power=100;tone(640,1250,.18)}}
  else if(o.type=='apple'){
    if(Math.abs(x)<24&&h>z-10&&h<z+44){
@@ -211,7 +223,7 @@ function star(x,y){for(let i=-6;i<=6;i++){let w=Math.round(6/(1+Math.abs(i)*1.4)
 function draw(dt){
  scene(time)
  let idle=state==0,y=F-(idle?10:z),mid=Math.floor(W/2)
- if(idle){cactus(W*.82,51);cactus(W*.97,31);oats(W*.65,F-34+3*Math.sin(time*3));weed(W*.90,F-83+5*Math.sin(time*2),time)}
+ if(idle){cactus(W*.82,51);cactus(W*.97,31);oats(W*.65,F-34+3*Math.sin(time*3));weed(W+16-(time*86)%(W+68),F-75+8*Math.sin(time*4),time)}
  for(let p of piles)pile(X+p.x,p.h)
  if(!air)pile(X,F-y)
  for(let o of objects){let x=X+o.x;if(o.type=='food')oats(x,F-o.h);else if(o.type=='apple')apple(x,F-o.h);else if(o.type=='weed')weed(x,F-o.h,time);else cactus(x,o.h)}
