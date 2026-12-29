@@ -1,0 +1,251 @@
+<!doctype html><html lang=en data-target=""><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,user-scalable=no"><title>Dung Rider</title>
+<style>*{margin:0}body{background:#301831;overflow:hidden}canvas{width:100vw;height:100dvh;display:block;image-rendering:pixelated;touch-action:none;cursor:pointer}
+dialog{margin:auto;background:#43243f;color:#fff2c0;border:3px solid #ffc349;padding:20px;width:min(340px,78vw);font:16px/1.45 system-ui}
+dialog::backdrop{background:#20122dcc}
+dialog p,textarea{margin:12px 0}
+textarea{width:100%;box-sizing:border-box;padding:8px;font:16px monospace;background:#fff2c0;color:#361c32}
+button,a{display:inline-block;background:#ffc349;color:#361c32;border:0;padding:10px;font:bold 15px monospace;text-decoration:none;cursor:pointer;margin:4px 0}
+#close{background:transparent;color:#fff2c0}
+</style>
+<canvas aria-label="Dung Rider. Tap or press space to start, then jump. Collect oats to build higher piles. M toggles sound."></canvas>
+<dialog aria-labelledby="shareTitle">
+<h2 id="shareTitle">Challenge a friend</h2>
+<textarea aria-label="Score message" readonly rows="3"></textarea>
+<p>Send this message with the game file. Your friend can open it in a browser to beat your score.</p>
+<button id="copy">Copy score</button> <a id="save">Save game</a> <button id="close">Close</button>
+</dialog>
+<script>
+const dialog=document.querySelector('dialog'),message=dialog.querySelector('textarea')
+const copyButton=document.querySelector('#copy'),saveGame=document.querySelector('#save')
+const target=document.documentElement.dataset.target
+const original=document.documentElement.cloneNode(true)
+original.querySelector('script').textContent=document.currentScript.textContent
+let shareBox,sharing=false
+document.querySelector('#close').onclick=()=>dialog.close()
+dialog.onclose=()=>URL.revokeObjectURL(saveGame.href)
+copyButton.onclick=async()=>{
+ try{await navigator.clipboard.writeText(message.value);copyButton.textContent='Copied!'}
+ catch{message.focus();message.select();copyButton.textContent='Select & copy'}
+}
+async function shareScore(){
+ if(state!==2||sharing||dialog.open)return
+ const text='I scored '+score+' in Dung Rider. Can you beat me?'
+ original.dataset.target=score
+ const file=new File(['<!doctype html>',original.outerHTML],'Dung-Rider-'+score+'.html',{type:'text/html'})
+ const data={title:'Dung Rider',text,files:[file]}
+ sharing=true
+ try{
+   if(navigator.canShare?.(data)&&navigator.share){await navigator.share(data);return}
+ }catch(error){if(error.name==='AbortError')return}
+ finally{sharing=false}
+ message.value=text
+ copyButton.textContent='Copy score'
+ saveGame.href=URL.createObjectURL(file)
+ saveGame.download=file.name
+ dialog.showModal()
+}
+
+const canvas=document.querySelector('canvas'),c=canvas.getContext('2d'),ink='#361c32',white='#fff2c0',gold='#ffc349',orange='#e76830'
+let W,H,F,X
+function resize(){let s=Math.min(innerHeight/270,innerWidth/320);W=canvas.width=Math.round(innerWidth/s);H=canvas.height=Math.round(innerHeight/s);F=Math.round(H*.81);X=Math.floor(W*.21)}
+resize();onresize=()=>{resize();if(state!==2)reset()}
+function r(x,y,w,h,k){c.fillStyle=k;c.fillRect(Math.round(x),Math.round(y),Math.round(w),Math.round(h))}
+function disk(x,y,a,k){for(let i=-a;i<=a;i++){let d=Math.floor(Math.sqrt(a*a-i*i));r(x-d,y+i,2*d+1,1,k)}}
+let font={}
+'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789!:-.'.split('').forEach((l,i)=>font[l]=('ehhvh hh|uhhuhhu|fgggggf|uhhhhhu|vgguggv|vgguggg|fggnhhf|hhhvhhh|v44444v|71111he|hikokeh|ggggggv|hrt lhhh|hhpljhh|ehhhhhe|uhhuggg|ehhhl id|uhhukih|fgg e11u|v444444|hhhhhhe|hhhhha4|hhhltrh|hha4ahh|hha4444|v1248gv|ehjlphe|4c4444e|eh1248v|u11e11u|26ai v22|vggu11u|egguhhe|v124888|ehhehhe|ehhf11e|4444404|0400040|000v000|0000004').replaceAll(' ','').split('|')[i])
+function label(str,x,y,s=1,k=white,b=0,align=0){
+ x=Math.round(x-(str.length*6-1)*s*align/2)
+ let blocks=[]
+ for(let l of str){if(font[l])Array.from(font[l]).forEach((v,j)=>{for(let i=0;i<5;i++)if(parseInt(v,32)&16>>i)blocks.push([x+i*s,y+j*s])});x+=6*s}
+ if(b)for(let [u,v] of blocks)r(u-b,v-b,s+2*b,s+2*b+Math.ceil(b/2),ink)
+ for(let [u,v] of blocks)r(u,v,s,s,k)
+}
+function panel(x,y,w,h,k){r(x+2,y-2,w-4,h+5,ink);r(x-2,y+2,w+4,h-3,ink);r(x,y,w,h,k);r(x+2,y,w-4,1,'#ffffff55')}
+let seed=3
+function rand(){seed=seed*16807%2147483647;return seed/2147483647}
+function mesa(x,y,w,h,far){
+ let a=far?'#e78366':'#af5160',b=far?'#d56b62':'#803952',d=far?'#ffac72':'#e77750'
+ for(let i=0;i<h;i+=2){let e=Math.floor((i/h)**4*w*.83+i*.055);r(x-e,y+i,w+2*e,2,a);r(x+w*.53-e*.2,y+i,w*.47+e*1.2,2,b)}
+ for(let i=0;i<w;i+=4){let t=rand()*6;r(x+i,y-t,4,t+rand()*h*.95,i<w*.5?rand()<.5?d:a:b);r(x+i,y-t,4,2,d)}
+ for(let i=0;i<5;i++)r(x-2,y+5+i*7,w+4,1,'#60254c20')
+}
+function scene(t){
+ let g=c.createLinearGradient(0,0,0,F);['#624698','#c46799','#ff9071','#ffbe69','#ffe68b'].forEach((k,i)=>g.addColorStop(i/4,k));r(0,0,W,F,g)
+ seed=51
+ for(let i=0;i<W/7;i++){let x=rand()*W,y=rand()*F*.38;r(x,y,1,1,white);if(i%8==0){r(x-1,y,3,1,white);r(x,y-2,1,5,white)}}
+ let sx=W*.76,sy=F*.64
+ disk(sx,sy,37,'#ffe07344');disk(sx,sy,31,'#ffe88466');disk(sx,sy,26,'#fff4ac')
+ for(let i=0;i<12;i++){let x=(rand()*(W+110)-t*(1+i%3)%(W+110)+W+110)%(W+110)-80,y=F*(.21+rand()*.48)
+ for(let j=0;j<6;j++){let h=rand()*8;r(x+j*9,y-h,18,h+1,'#ffcb9477')}r(x-11,y,80,2,'#ffe2a288');r(x+16,y+5,65,1,'#ffedab99')}
+ for(let i=0;i<2;i++){
+ seed=43+i;let m=Math.floor(dist*(i?.18:.07))
+ for(let j=-1;j<=W/85+1;j++){seed=12345+(j+Math.floor(m/85))*7551;let x=j*85-m%85+rand()*54,h=13+rand()*(i?35:51);mesa(x,F-h-14,12+rand()*29,h+15,!i)}
+ }
+ for(let x=0;x<W;x+=2){let u=x+dist*.34,h=18+6*Math.sin(u*.023)+3*Math.cos(u*.06);r(x,F-h,2,h+1,'#773550');r(x,F-h*.55,2,h, '#532846')}
+ seed=79
+ for(let i=0;i<W/16;i++){let x=(rand()*W-dist*.56%W+W)%W,y=F-6-rand()*6;disk(x,y,3,'#532846');disk(x+4,y,2,'#532846')}
+ r(0,F,W,H-F,ink);r(0,F,W,3,'#ffe48c');r(0,F+3,W,5,'#ed9243');r(0,F+8,W,6,'#bf5539');r(0,F+14,W,8,'#803747')
+ seed=64;for(let i=0;i<W*1.6;i++){let x=(rand()*W-dist%W+W)%W,y=rand()*24;r(x,F+y,rand()*6+1,2,y<7?'#ffe184':y<14?'#933441':'#54243c')}
+}
+const colors={v:'#95d34c',x:ink,w:white,a:'#aa4930',b:'#703035',h:'#e8843d',g:gold,r:'#f34324',s:'#ffb86a',d:'#376090',l:'#5bbec3'}
+function sprite(rows,x,y,z){rows.forEach((row,j)=>[...row].forEach((p,i)=>{if(colors[p])r(x+i*z,y+j*z,z,z,colors[p])}))}
+function horse(x,y,t,air){
+ let z=2,step=Math.floor(t*9)%2
+ y-=air?0:step
+ for(let i of [-10,-5,6,10]){let a=(i==-10||i==6)==!!step?2:-2;if(air)a=3
+ r(x+i-2,y-10,5,6,ink);r(x+i+a-2,y-6,5,7,ink);r(x+i,y-9,2,5,'#b44d2e');r(x+i+a,y-5,2,3,white)}
+ sprite([
+'.........xxxxx..........',
+'........xgggggx.........',
+'........xhhhhhx.........',
+'......xxxxxxxxxxx.......',
+'.......xbbssxsx....x.x..',
+'........xbssssx...xaxax.',
+'........xrrrxx...xbhaax.',
+'......rrxlllsx..xbahxwax',
+'........xddxxx.xbahaaasx',
+'..xxxxxxxddxxxxbahhxsssx',
+'.xbbxhhhxdxwaaaahax.xxx.',
+'xbxxhaabxxxbaaaaax......',
+'xx.xaaabwwwbaaaax.......',
+'x..xbaaaaaaaaaabx.......',
+'....xbbbbbbbbbbx........',
+'.....xxxxxxxxxx.........'],x-24,y-36,z)
+}
+function cactus(x,h){
+ let y=F-h
+ function stem(u,v,l,w){r(u-w/2,v+2,w,l-2,ink);r(u-w/2+2,v,w-4,l,ink);r(u-w/2+2,v+3,w-4,l-5,'#20705a');r(u-w/2+2,v+3,w*.36,l-5,'#70bb4c');r(u-w/2+3,v+3,1,l-6,'#d2e768');for(let i=6;i<l-3;i+=8)r(u+1,v+i,2,2,'#154852')}
+ for(let a of [-1,1]){let v=y+(a==1?6:10);stem(x+a*11,v,15,9);r(x+(a<0?-13:0),v+9,14,7,ink);r(x+(a<0?-13:0),v+8,14,5,'#56a649')}
+ stem(x,y,h+1,14);r(x-2,y-2,5,4,'#f64345');r(x,y-3,2,2,gold)
+}
+function oats(x,y){panel(x-13,y-9,26,20,'#d68a44');r(x-10,y-8,20,17,'#ffda86');r(x-11,y-15,22,6,ink);r(x-9,y-14,18,3,gold);r(x-8,y-11,16,3,'#924130');label('OATS',x,y-4,1,ink,0,1);r(x-5,y+5,10,1,'#ae592e')}
+function apple(x,y){
+ sprite([
+ '......x....',
+ '...xx.xvvx.',
+ '....xxvvx..',
+ '..xxx.xx...',
+ '.xrrrxrrrx.',
+ 'xrwwrrrrrax',
+ 'xrwrrrrrrax',
+ 'xrrrrrrraax',
+ '.xrrrrraax.',
+ '.xarraaaax.',
+ '..xxx.xxx..'
+ ],x-11,y-12,2)
+}
+function weed(x,y,t){for(let i=0;i<11;i++){let a=i*2.4+t*4;for(let j=0;j<13;j++){let u=x+j*Math.cos(a+j*.09),v=y+j*Math.sin(a+j*.09);r(u,v,2,2,ink);r(u,v,1,1,j%3?gold:orange)}}}
+const startSpeed=103,maxSpeed=169
+let speed,appleAt,slowNotice
+let state,dist,power,z,vy,air,score,objects,piles,particles,next,count,reason,deadAt,time=0,best=0,sound=true,ac
+try{best=+localStorage.dungBest||0}catch{}
+function tone(f,end,d){if(!sound||!ac)return;let o=ac.createOscillator(),g=ac.createGain();o.type='square';o.connect(g);g.connect(ac.destination);o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,ac.currentTime+d);g.gain.value=.045;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.start();o.stop(ac.currentTime+d)}
+function reset(){state=0;speed=startSpeed;appleAt=6+3*Math.floor(Math.random()*3);slowNotice=0;dist=z=vy=count=score=0;air=false;power=100;objects=[];piles=[];particles=[];next=245}
+reset()
+function action(){
+ if(!ac&&window.AudioContext)ac=new AudioContext()
+ if(state==2&&performance.now()-deadAt<400)return
+ if(state!=1){reset();state=1;tone(240,520,.18)}
+ else if(!air){air=true;vy=273;piles.push({x:0,h:z});tone(170,640,.21)}
+}
+function mute(){sound=!sound;tone(540,720,.1)}
+canvas.onpointerdown=e=>{
+ if(sharing||dialog.open)return
+ if(state===2&&shareBox){
+   let x=e.clientX*W/innerWidth,y=e.clientY*H/innerHeight
+   if(Math.abs(x-shareBox.x)<=74&&Math.abs(y-shareBox.y)<=16){shareScore();return}
+ }
+ if(e.clientX>innerWidth*(1-45/W)&&e.clientY<innerHeight*43/H)mute();else action()}
+onkeydown=e=>{if(e.repeat||dialog.open||sharing)return
+ if(e.code==='KeyS'&&state===2&&!e.ctrlKey&&!e.metaKey){shareScore();return}
+ if(e.code=='KeyM')mute();if(['Space','ArrowUp','Enter'].includes(e.code)){e.preventDefault();action()}}
+function die(msg){state=2;reason=msg;deadAt=performance.now();tone(200,38,.45)}
+function update(dt){
+ speed=Math.min(maxSpeed,speed+dt*1.2)
+ slowNotice=Math.max(0,slowNotice-dt)
+ let dx=dt*speed
+ dist+=dx;next-=dx;power=Math.max(0,power-dt*13.5)
+ if(air){vy-=500*dt;z+=vy*dt;if(z<=0){air=false;z=0;vy=0}}
+ else z=Math.min(47,z+dt*power*.32)
+ for(let p of piles)p.x-=dx
+ piles=piles.filter(p=>p.x>-X-50)
+ while(next<W-X+60){
+ let tall=count%3==2,h=tall?76+Math.floor(Math.random()*8):49+Math.floor(Math.random()*10)
+ if(tall)objects.push({type:'food',x:next-128-Math.random()*14,h:24+Math.random()*14})
+ if(count===appleAt){
+   objects.push({type:'apple',x:next-134,h:24})
+   appleAt+=6+3*Math.floor(Math.random()*3)
+ }
+ if(count%3==1)objects.push({type:'weed',x:next-109,h:96+Math.random()*16})
+ objects.push({type:'cactus',x:next,h});count++;next+=270+Math.random()*45
+ }
+ for(let o of objects){
+ o.x-=dx;let x=o.x,h=o.h
+ if(o.type=='food'){if(Math.abs(x)<26&&h>z-10&&h<z+46){o.gone=true;power=100;tone(640,1250,.18)}}
+ else if(o.type=='apple'){
+   if(Math.abs(x)<24&&h>z-10&&h<z+44){
+     o.gone=true;speed=startSpeed;slowNotice=2;tone(940,330,.32)
+   }
+ }
+ else if(o.type=='weed'){if(Math.abs(x)<24&&h>z-9&&h<z+44)return die('TUMBLEWEED!')}
+ else{
+ if(Math.abs(x)<18&&z<h-1||Math.abs(x)<26&&z<h-10)return die('CACTUS!')
+ if(x< -27&&!o.pass){o.pass=true;score++;tone(770,990,.12);if(score>best){best=score;try{localStorage.dungBest=best}catch{}}}
+ }}
+ objects=objects.filter(o=>!o.gone&&o.x>-X-30)
+}
+function pile(x,h){if(h<1)return
+ for(let i=0;i<h;i++){let w=14+i*.64+Math.sin(i*.54)*2;r(x-w,F-h+i,w*2,1,ink);if(i>1){r(x-w+3,F-h+i,w*2-6,1,i%10<3?'#af5730':'#773722');r(x-w+6,F-h+i,5,1,'#cf7535')}}
+}
+function hud(){
+ label('SCORE',15,14,1,gold,1);label(String(score).padStart(2,'0'),15,25,2,white,1)
+ label('BEST',60,14,1,gold,1);label(String(best).padStart(2,'0'),60,25,2,white,1)
+ let x=W-136
+ label('SPRAY',x,14,1,white,1);label(String(Math.ceil(power)),x+84,14,1,gold,1,2)
+ panel(x,27,84,9,'#512741');for(let i=0;i<10;i++)if(power>10*i){r(x+3+i*8,29,6,5,orange);r(x+3+i*8,29,6,3,gold)}
+ panel(W-36,14,21,21,'#683351');for(let i=0;i<5;i++)r(W-32+i,22-i,2,5+i*2,white)
+ if(sound){r(W-24,22,2,5,gold);r(W-20,20,1,9,gold)}else label('X',W-24,21,1,gold)
+}
+function star(x,y){for(let i=-6;i<=6;i++){let w=Math.round(6/(1+Math.abs(i)*1.4));r(x-w,y+i,2*w+1,1,gold)}}
+function draw(dt){
+ scene(time)
+ let idle=state==0,y=F-(idle?10:z),mid=Math.floor(W/2)
+ if(idle){cactus(W*.82,51);cactus(W*.97,31);oats(W*.65,F-34+3*Math.sin(time*3));weed(W*.90,F-83+5*Math.sin(time*2),time)}
+ for(let p of piles)pile(X+p.x,p.h)
+ if(!air)pile(X,F-y)
+ for(let o of objects){let x=X+o.x;if(o.type=='food')oats(x,F-o.h);else if(o.type=='apple')apple(x,F-o.h);else if(o.type=='weed')weed(x,F-o.h,time);else cactus(x,o.h)}
+ if(state!=2&&Math.random()<dt*power*.38)particles.push({x:X-17,y:y-15,v:-35-Math.random()*58,u:-40-Math.random()*64})
+ for(let p of particles){p.x+=p.u*dt;p.y+=p.v*dt;p.v+=400*dt;r(p.x,p.y,5,5,ink);r(p.x+1,p.y+1,3,3,'#a05026')}
+ particles=particles.filter(p=>p.y<F-3)
+ horse(X,y,time,air)
+ hud()
+ if(state!=1){
+ let title=idle?'DUNG RIDER':'GAME OVER',s=Math.min(7,Math.floor((W-58)/(title.length*6))),ty=Math.floor(F*.26)
+ let w=(title.length*6-1)*s
+ star(mid-w/2-15,ty+3*s);star(mid+w/2+15,ty+3*s)
+ label(title,mid,ty+4,s,'#9d392b',3,1);label(title,mid,ty,s,white,3,1)
+ c.save();c.beginPath();c.rect(0,ty+4*s,W,3*s);c.clip();label(title,mid,ty,s,gold,0,1);c.restore()
+ let by=ty+s*7+20
+ if(!idle){label(reason+'  SCORE '+score,mid,by-8,1,white,1,1);by+=9}
+ if(!idle){
+   shareBox={x:mid+68,y:by+12}
+   panel(mid-4,by,144,25,'#246e70')
+   r(mid-4,by,144,21,'#75e2c1')
+   r(mid-2,by,140,2,white)
+   label('SHARE SCORE',mid+68,by+4,2,ink,0,1)
+   mid-=72
+ }
+ panel(mid-58,by,116,25,'#b14a27');r(mid-58,by,116,21,gold);r(mid-56,by,112,2,white)
+ label(idle?'PLAY':'RETRY',mid+7,by+4,2,ink,0,1)
+ for(let i=0;i<8;i++)r(mid-38+i,by+4+i,1,15-i*2,ink)
+ if(!idle)mid+=72
+ label(idle?'TAP OR SPACE TO JUMP':'SPACE TO RETRY   S TO SHARE',mid,by+34,1,white,1,1)
+ }
+ label(target!==''&&state!==1?(score>Number(target)?'CHALLENGE WON!':'SCORE TO BEAT  '+target):idle?'GRAB OATS TO BOOST YOUR SPRAY':state==2?'ONE LIFE. TRY AGAIN!':slowNotice?'APPLE! BACK TO STARTING SPEED':objects.some(o=>o.type=='apple'&&o.x>0&&o.x<W-X)?'GRAB THE APPLE TO SLOW DOWN':'STAY GROUNDED TO BUILD A PILE',mid,F+Math.floor((H-F+15)/2),1,white,0,1)
+}
+let last=performance.now()
+function loop(now){let dt=Math.min(.05,(now-last)/1000);last=now;if(state!=2)time+=dt
+ for(let i=0;i<6&&state==1;i++)update(dt/6)
+ draw(state==2?0:dt);requestAnimationFrame(loop)}
+requestAnimationFrame(loop)
+</script></html>
