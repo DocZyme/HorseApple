@@ -136,21 +136,22 @@ function apple(x,y){
 }
 const windFactor=1.65
 let weedCounts
-function scatterWeeds(distance,stretch,index){
- // Deal six independent crossings across three approaches, with room to separate them.
+function scatterWeeds(distance,index){
+ // One crossing at each cactus, plus three randomly distributed gusts.
  if(index===0){
-   weedCounts=[0,0,0]
-   for(let i=0;i<6;i++){
-     const available=[0,1,2].filter(j=>weedCounts[j]<4)
+   weedCounts=[1,1,1]
+   for(let i=0;i<3;i++){
+     const available=[0,1,2].filter(j=>weedCounts[j]<3)
      weedCounts[available[Math.floor(Math.random()*available.length)]]++
    }
  }
- const n=weedCounts[index]
- const offsets=Array.from({length:n},()=>Math.random()*(65-19*(n-1))).sort((a,b)=>a-b)
- offsets.forEach((offset,i)=>{
-   const lead=(105+offset+19*i)*stretch
-   objects.push({type:'weed',x:(distance-lead)*windFactor,base:105+Math.random()*19,phase:Math.random()*Math.PI*2})
- })
+ const side=Math.random()<.5?-1:1
+ for(let i=0;i<weedCounts[index];i++){
+   const offset=i===0?(Math.random()-.5)*.045:(i===1?side:-side)*(.25+.05*Math.random())
+   const shift=offset*speed*windFactor
+   objects.push({type:'weed',x:distance*windFactor+shift,shift,
+     base:155,margin:i===0?125+Math.random()*4:117+Math.random()*3,phase:Math.random()*Math.PI*2})
+ }
 }
 function weed(x,y,t){
  for(let i=0;i<3;i++){
@@ -159,7 +160,7 @@ function weed(x,y,t){
  }
  for(let i=0;i<11;i++){let a=i*2.4-t*7;for(let j=0;j<13;j++){let u=x+j*Math.cos(a+j*.09),v=y+j*Math.sin(a+j*.09);r(u,v,2,2,ink);r(u,v,1,1,j%3?gold:orange)}}}
 const startSpeed=103,maxSpeed=211.25
-let speed,appleAt,slowNotice
+let launchHeight,speed,appleAt,slowNotice
 let state,dist,power,z,vy,air,score,objects,piles,particles,next,count,reason,deadAt,time=0,best=0,sound=true,ac
 try{best=+localStorage.dungSpeedBest||0}catch{}
 function tone(f,end,d){if(!sound||!ac)return;let o=ac.createOscillator(),g=ac.createGain();o.type='square';o.connect(g);g.connect(ac.destination);o.frequency.value=f;o.frequency.exponentialRampToValueAtTime(end,ac.currentTime+d);g.gain.value=.045;g.gain.exponentialRampToValueAtTime(.001,ac.currentTime+d);o.start();o.stop(ac.currentTime+d)}
@@ -169,7 +170,7 @@ function action(){
  if(!ac&&window.AudioContext)ac=new AudioContext()
  if(state==2&&performance.now()-deadAt<400)return
  if(state!=1){reset();state=1;tone(240,520,.18)}
- else if(!air){air=true;vy=273;piles.push({x:0,h:z});tone(170,640,.21)}
+ else if(!air){air=true;launchHeight=z;vy=273;piles.push({x:0,h:z});tone(170,640,.21)}
 }
 function mute(){sound=!sound;tone(540,720,.1)}
 canvas.onpointerdown=e=>{
@@ -200,14 +201,23 @@ function update(dt){
    objects.push({type:'apple',x:next+speed*.67,h:106})
    appleAt+=6+3*Math.floor(Math.random()*3)
  }
- scatterWeeds(next,stretch,count%3)
+ scatterWeeds(next,count%3)
  objects.push({type:'cactus',x:next,h});count++;next+=(270+Math.random()*45)*stretch
  }
  for(let o of objects){
  if(o.type==='weed'){
    o.x-=dx*windFactor
    o.phase+=dt*4
-   o.h=o.base+7*Math.sin(o.phase)+3*Math.sin(o.phase*2.3)
+   // Set the flight path once, before takeoff. A jump timed 0.52s ahead
+   // peaks about 75px above the pile, with another 44px for rider and weed.
+   const eta=(o.x-o.shift)/(windFactor*speed)
+   if(eta<=.74&&o.goal===undefined){
+     const pileHeight=air?launchHeight:Math.min(47,z+power*.32*.22)
+     o.goal=pileHeight+o.margin
+   }
+   const blend=Math.max(0,Math.min(1,(.74-eta)/.34))
+   const drift=7*Math.sin(o.phase)+3*Math.sin(o.phase*2.3)
+   o.h=o.base+((o.goal??o.base)-o.base)*blend+drift*(1-.85*blend)
  }else o.x-=dx
  let x=o.x,h=o.h
  if(o.type=='food'){if(Math.abs(x)<26&&h>z-10&&h<z+46){o.gone=true;power=100;tone(640,1250,.18)}}
